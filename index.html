@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#05030f" />
+    <meta
+      name="description"
+      content="BLOOMSTONE — a browser-grown voxel survival sandbox. Mine seeds, grow living structures, and hold back the unraveling void."
+    />
+    <title>BLOOMSTONE — Grow a dying world</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fonts/Unbounded.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body data-screen="boot">
+    <canvas id="world-canvas" aria-label="BLOOMSTONE voxel world"></canvas>
+    <div class="screen-atmosphere" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <!-- ============================= HUD ============================= -->
+    <div id="hud" class="hud" aria-hidden="true">
+      <div id="danger-vignette" class="danger-vignette"></div>
+
+      <div class="hud-top">
+        <section class="stability-card hud-glass" aria-live="polite">
+          <div class="hud-kicker"><span class="kicker-dot"></span> WORLD STABILITY</div>
+          <div class="stability-main">
+            <div class="stability-number"><span id="stability-value">68</span><span class="stability-percent">%</span></div>
+            <div class="stability-rate" id="stability-rate">−0.30 /s</div>
+          </div>
+          <div class="stability-track">
+            <div id="stability-fill" class="stability-fill"></div>
+            <div class="stability-ticks"></div>
+          </div>
+          <div class="stability-subline">
+            <span id="collapse-countdown">EDGE COLLAPSE IN 22s</span>
+            <span id="aura-readout" class="aura-readout">AURA +0.00</span>
+          </div>
+        </section>
+
+        <section class="score-card" aria-live="polite">
+          <div class="hud-kicker score-kicker">BLOOM SCORE</div>
+          <div id="score-value" class="score-value">0</div>
+          <div id="combo-chip" class="combo-chip">BLOOM CHAIN ×1.00</div>
+          <div id="score-pops" class="score-pops"></div>
+        </section>
+
+        <section class="run-card hud-glass">
+          <div class="run-stat">
+            <span class="hud-kicker">SURVIVED</span>
+            <span id="time-value" class="run-value">00:00</span>
+          </div>
+          <span class="run-divider"></span>
+          <div class="run-stat">
+            <span class="hud-kicker">STRUCTURES</span>
+            <span id="structures-value" class="run-value">0</span>
+          </div>
+          <button id="pause-button" class="icon-button" aria-label="Pause the bloom" title="Pause (Esc)">❚❚</button>
+        </section>
+      </div>
+
+      <div class="hud-left">
+        <section class="objective-card hud-glass">
+          <div class="objective-head">
+            <div class="hud-kicker">NEXT BLOOM</div>
+            <span class="objective-index" id="objective-index">01</span>
+          </div>
+          <div id="objective-text" class="objective-text">Mine a glowing Seedpod to gather seeds.</div>
+          <div class="objective-progress"><div id="objective-fill" class="objective-fill"></div></div>
+          <div class="objective-footer">
+            <span id="objective-progress-label">0 / 1</span>
+            <span id="objective-reward">+150 SCORE</span>
+          </div>
+        </section>
+        <section class="biome-card hud-glass">
+          <div class="biome-row">
+            <span id="biome-dot" class="biome-dot"></span>
+            <span id="biome-name" class="biome-name">Heart Grove</span>
+            <span class="biome-tag">BIOME</span>
+          </div>
+          <div id="biome-note" class="biome-note">The last warm ground. Seedpods grow here unstoppably.</div>
+        </section>
+      </div>
+
+      <div class="hud-right">
+        <div class="hud-legend">
+          <span><b>ESC</b> PAUSE</span>
+          <span><b>M</b> SOUND</span>
+          <span><b>WHEEL</b> SEED</span>
+        </div>
+      </div>
+
+      <div class="crosshair" id="crosshair" aria-hidden="true">
+        <div class="crosshair-ring" id="mine-ring"></div>
+        <span class="crosshair-tick tick-top"></span>
+        <span class="crosshair-tick tick-right"></span>
+        <span class="crosshair-tick tick-bottom"></span>
+        <span class="crosshair-tick tick-left"></span>
+        <span class="crosshair-dot"></span>
+        <div id="target-tag" class="target-tag">
+          <span id="target-name"></span>
+          <small id="target-hint"></small>
+        </div>
+      </div>
+
+      <div class="seedbelt">
+        <div class="seed-slots" id="seed-slots"></div>
+        <div class="active-seed-readout">
+          <span id="active-seed-name" class="active-seed-name">CRYSTAL SEED</span>
+          <span class="readout-divider"></span>
+          <span id="active-seed-action" class="active-seed-action">RIGHT CLICK TO GROW A CRYSTAL GROVE</span>
+        </div>
+      </div>
+
+      <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+    </div>
+
+    <!-- ============================ TITLE ============================ -->
+    <section id="screen-title" class="screen title-screen" data-screen-panel="title">
+      <header class="brand-bar">
+        <div class="brand">
+          <svg class="brand-sigil" viewBox="0 0 40 40" aria-hidden="true">
+            <path d="M20 3 28 16 20 37 12 16Z" fill="url(#brandgrad)" />
+            <path d="M20 3 24 14 20 20 16 14Z" fill="#eaffff" opacity=".9" />
+            <path d="M6 20 11 27 7 34 3 26Z" fill="#b18cff" opacity=".8" />
+            <path d="M34 18 37 26 32 33 29 24Z" fill="#ffd36e" opacity=".8" />
+            <defs>
+              <linearGradient id="brandgrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#a9fff2" />
+                <stop offset=".55" stop-color="#5ce6d6" />
+                <stop offset="1" stop-color="#8c63ff" />
+              </linearGradient>
+            </defs>
+          </svg>
+          <div>
+            <div class="brand-name">BLOOMSTONE</div>
+            <div class="brand-sub">A VOXEL BLOOM SURVIVAL</div>
+          </div>
+        </div>
+        <div class="brand-meta">
+          <span class="seed-readout">WORLD SEED <b id="title-world-seed">0000</b></span>
+          <button id="sound-toggle" class="sound-toggle" aria-label="Toggle sound">SOUND ON</button>
+        </div>
+      </header>
+
+      <div class="title-content">
+        <div class="title-hero">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> THE WORLD IS UNRAVELING</div>
+          <h1 class="logo" aria-label="BLOOMSTONE">
+            <span class="logo-glow" aria-hidden="true">BLOOMSTONE</span>
+            <span class="logo-face">BLOOMSTONE</span>
+          </h1>
+          <p class="tagline">Plant seeds. Grow a world. <em>Hold back the void.</em></p>
+          <div class="title-actions">
+            <button id="start-button" class="btn btn-primary btn-large">
+              <span class="btn-glyph">✦</span> BEGIN THE BLOOM <span class="btn-key">ENTER</span>
+            </button>
+            <button id="controls-button" class="btn btn-ghost">HOW TO PLAY</button>
+          </div>
+          <div class="title-stats">
+            <div><b>5</b><span>SEED TYPES</span></div>
+            <div><b>5</b><span>BIOMES</span></div>
+            <div><b>1</b><span>VOID</span></div>
+            <div><b>∞</b><span>WORLDS</span></div>
+          </div>
+        </div>
+
+        <aside class="title-sidecard hud-glass">
+          <div class="sidecard-top"><span class="tag">THE TWIST</span><span class="tag-index">SEED // 01</span></div>
+          <h2>NO BLOCKS.<br /><span>ONLY GROWTH.</span></h2>
+          <p class="sidecard-copy">
+            You cannot place a block by hand. You can only <strong>plant</strong>. Mine the old world for seeds, then grow
+            bridges, forests, plateaus and spires from living light.
+          </p>
+          <div class="seed-preview" id="title-seed-preview" aria-label="The five seed types"></div>
+          <div class="sidecard-footer"><span>GROW &gt; BUILD</span><span>SEEDS &gt; BLOCKS</span></div>
+        </aside>
+      </div>
+
+      <footer class="title-footer">
+        <div class="control-strip">
+          <span><kbd>WASD</kbd> MOVE</span>
+          <span><kbd>MOUSE</kbd> LOOK</span>
+          <span><kbd>LMB</kbd> MINE</span>
+          <span><kbd>RMB</kbd> PLANT</span>
+          <span><kbd>WHEEL</kbd> SEED</span>
+          <span><kbd>SPACE</kbd> JUMP</span>
+        </div>
+        <div class="footer-note">MINE THE WORLD · GROW WHAT REMAINS</div>
+      </footer>
+      <div class="title-corner" aria-hidden="true">VOXEL BLOOM SURVIVAL // BUILD 1.0</div>
+    </section>
+
+    <!-- =========================== CONTROLS =========================== -->
+    <section id="screen-controls" class="screen controls-screen" data-screen-panel="controls" hidden>
+      <header class="screen-header">
+        <button id="controls-back" class="btn-back">← BACK</button>
+        <div class="screen-header-label">FIELD MANUAL <span>// HOW TO GROW</span></div>
+        <div class="screen-header-meta" id="controls-world-seed">WORLD 0000</div>
+      </header>
+
+      <div class="manual">
+        <div class="manual-intro">
+          <div class="manual-intro-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span> SURVIVAL BOTANY</div>
+            <h2>GROW<br /><span>OR DISAPPEAR.</span></h2>
+            <p class="manual-lede">
+              BLOOMSTONE is a first-person voxel survival sandbox with one inversion: you cannot place blocks. Mine the old
+              world, harvest its seeds, and plant a future. World Stability is always falling. A structure you grow restores
+              it — and buys you time.
+            </p>
+          </div>
+          <div class="decay-explainer">
+            <div class="decay-head"><span>WORLD STABILITY</span><b>68% ON ENTRY</b></div>
+            <div class="decay-bar"><span class="decay-marker"></span></div>
+            <div class="decay-foot"><span>THE VOID</span><span>THE BLOOM</span></div>
+            <p>At 0% the shard is lost. The rim collapses on a timer and decay accelerates. Plant early. Plant often.</p>
+          </div>
+        </div>
+
+        <div class="manual-grid">
+          <article class="manual-card">
+            <span class="manual-index">01</span>
+            <h3>MOVE THROUGH THE BLOOM</h3>
+            <dl>
+              <div><dt><kbd>W A S D</kbd></dt><dd>Move across terraces and sky bridges.</dd></div>
+              <div><dt><kbd>MOUSE</kbd></dt><dd>Look. Left click captures the mouse.</dd></div>
+              <div><dt><kbd>SPACE</kbd></dt><dd>Jump one block up. Shift to sprint.</dd></div>
+              <div><dt><kbd>ESC</kbd></dt><dd>Pause, breathe, return.</dd></div>
+            </dl>
+          </article>
+          <article class="manual-card">
+            <span class="manual-index">02</span>
+            <h3>MINE + PLANT</h3>
+            <dl>
+              <div><dt><kbd>LEFT CLICK</kbd></dt><dd>Hold to mine the faced voxel. Seedpods drop seeds.</dd></div>
+              <div><dt><kbd>RIGHT CLICK</kbd></dt><dd>Plant the selected seed on the faced surface. Step back first — growth needs room.</dd></div>
+              <div><dt><kbd>1 – 5</kbd></dt><dd>Select seed. The mouse wheel cycles them.</dd></div>
+              <div><dt><kbd>CRYSTAL</kbd></dt><dd>Every seed grows a different living structure.</dd></div>
+            </dl>
+          </article>
+          <article class="manual-card">
+            <span class="manual-index">03</span>
+            <h3>SURVIVE THE UNRAVELING</h3>
+            <dl>
+              <div><dt><kbd>STABILITY</kbd></dt><dd>Bleeds constantly. Growth pushes it back up.</dd></div>
+              <div><dt><kbd>COLLAPSE</kbd></dt><dd>The outer world falls away on a countdown.</dd></div>
+              <div><dt><kbd>BLOOM CHAIN</kbd></dt><dd>Grow again within 25s to multiply score.</dd></div>
+              <div><dt><kbd>DANGER BLOOM</kbd></dt><dd>Grow below 35% stability for ×1.5 score.</dd></div>
+            </dl>
+          </article>
+        </div>
+
+        <div class="manual-seeds">
+          <div class="section-heading"><span>THE SEED ARSENAL</span><small>EVERY STRUCTURE IS ALIVE</small></div>
+          <div class="manual-seed-grid" id="manual-seed-grid"></div>
+        </div>
+
+        <div class="manual-tip">
+          <span class="tip-mark">✦</span>
+          <p>
+            <strong>Explorer's note:</strong> Sky Blooms drift above the map holding epics. A Tower Seed's spiral stair can
+            carry you to the low ones. The Unraveling Rift splits the west. Void Shelf seedpods are the only common source
+            of Bridge Seeds — the way across.
+          </p>
+        </div>
+      </div>
+
+      <footer class="manual-footer">
+        <div class="manual-keyrow"><span><kbd>1—5</kbd> SELECT</span><span><kbd>LMB</kbd> MINE</span><span><kbd>RMB</kbd> PLANT</span><span><kbd>ESC</kbd> PAUSE</span></div>
+        <button id="controls-begin" class="btn btn-primary">ENTER THE BLOOM</button>
+      </footer>
+    </section>
+
+    <!-- ============================ PAUSE ============================ -->
+    <section id="screen-pause" class="screen overlay-screen pause-screen" data-screen-panel="pause" hidden>
+      <div class="modal pause-modal">
+        <div class="modal-ornament" aria-hidden="true"></div>
+        <div class="modal-kicker">THE BLOOM WAITS</div>
+        <h2>PAUSED</h2>
+        <p class="modal-sub">The void is patient. Take a breath.</p>
+        <div class="pause-stats" id="pause-stats">
+          <div><span>STABILITY</span><b id="pause-stability">68%</b></div>
+          <div><span>SCORE</span><b id="pause-score">0</b></div>
+          <div><span>SURVIVED</span><b id="pause-time">00:00</b></div>
+          <div><span>STRUCTURES</span><b id="pause-structures">0</b></div>
+        </div>
+        <div class="modal-actions">
+          <button id="resume-button" class="btn btn-primary">RESUME THE BLOOM <span class="btn-key">ESC</span></button>
+          <button id="pause-controls-button" class="btn btn-ghost">FIELD MANUAL</button>
+          <div class="button-row">
+            <button id="pause-restart-button" class="btn btn-quiet">RESTART RUN</button>
+            <button id="quit-button" class="btn btn-quiet">MAIN MENU</button>
+          </div>
+        </div>
+        <p class="modal-footnote">Resuming recaptures the mouse. Your world keeps its shape.</p>
+      </div>
+    </section>
+
+    <!-- ========================== GAME OVER ========================== -->
+    <section id="screen-gameover" class="screen overlay-screen gameover-screen" data-screen-panel="gameover" hidden>
+      <div class="gameover-glow" aria-hidden="true"></div>
+      <div class="modal gameover-modal">
+        <div class="modal-kicker danger">THE LAST LIGHT GOES OUT</div>
+        <h2>THE BLOOM<br /><span>FADES.</span></h2>
+        <p id="gameover-copy" class="gameover-copy">The void has taken the last warm ground.</p>
+        <div class="rank-badge" id="rank-badge">SEEDLING</div>
+        <div class="final-score">
+          <span>FINAL BLOOM SCORE</span>
+          <strong id="final-score">0</strong>
+        </div>
+        <div class="gameover-stats">
+          <div><span>TIME SURVIVED</span><b id="final-time">00:00</b></div>
+          <div><span>STRUCTURES GROWN</span><b id="final-structures">0</b></div>
+          <div><span>BLOCKS MINED</span><b id="final-blocks">0</b></div>
+          <div><span>SEEDS FOUND</span><b id="final-seeds">0</b></div>
+          <div><span>BEST BLOOM</span><b id="final-best">—</b></div>
+          <div><span>WORLD SEED</span><b id="final-world-seed">0000</b></div>
+        </div>
+        <div class="modal-actions">
+          <button id="restart-button" class="btn btn-primary">GROW AGAIN <span class="btn-key">R</span></button>
+          <button id="gameover-title-button" class="btn btn-ghost">MAIN MENU</button>
+        </div>
+        <p class="modal-footnote">A new shard will be seeded. Every world fails differently.</p>
+      </div>
+    </section>
+
+    <button id="lock-hint" class="lock-hint" hidden>CLICK TO CAPTURE THE MOUSE <span>·</span> ESC TO PAUSE</button>
+
+    <!-- ============================ BOOT ============================ -->
+    <div id="boot-screen" class="boot-screen">
+      <div class="boot-sigil">
+        <svg viewBox="0 0 80 80" aria-hidden="true">
+          <path d="M40 5 54 30 40 75 26 30Z" fill="url(#bootgrad)" />
+          <path d="M40 5 48 28 40 39 32 28Z" fill="#f4ffff" />
+          <path d="M10 36 19 48 13 63 4 49Z" fill="#b18cff" opacity=".7" />
+          <path d="M70 33 76 47 65 62 59 45Z" fill="#ffd36e" opacity=".7" />
+          <defs>
+            <linearGradient id="bootgrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#adfff3" />
+              <stop offset=".5" stop-color="#5ce6d6" />
+              <stop offset="1" stop-color="#8c63ff" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="boot-logo">BLOOMSTONE</div>
+      <div class="boot-bar"><span></span></div>
+      <div class="boot-status" id="boot-status">SEEDING A DYING WORLD</div>
+    </div>
+
+    <div id="fade-layer" class="fade-layer" aria-hidden="true"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
