@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
     <meta name="theme-color" content="#05030f" />
     <meta
       name="description"
@@ -115,6 +115,21 @@
       </div>
 
       <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+      <button id="touch-pause" class="touch-btn touch-pause" type="button" aria-label="Pause the bloom">❚❚</button>
+
+      <div class="touch-controls" id="touch-controls" aria-hidden="true">
+        <div class="touch-joystick" id="touch-joystick" role="group" aria-label="Move">
+          <div class="touch-joystick-ring" aria-hidden="true"></div>
+          <div class="touch-joystick-knob" id="touch-joystick-knob" aria-hidden="true"></div>
+          <span class="touch-joystick-label">MOVE</span>
+        </div>
+        <div class="touch-actions">
+          <button id="touch-mine" class="touch-btn touch-btn-mine" type="button">MINE<small>HOLD</small></button>
+          <button id="touch-plant" class="touch-btn touch-btn-plant" type="button">PLANT<small>TAP</small></button>
+          <button id="touch-jump" class="touch-btn touch-btn-jump" type="button">JUMP</button>
+        </div>
+      </div>
     </div>
 
     <!-- ============================ TITLE ============================ -->
@@ -180,13 +195,20 @@
       </div>
 
       <footer class="title-footer">
-        <div class="control-strip">
+        <div class="control-strip desktop-only">
           <span><kbd>WASD</kbd> MOVE</span>
           <span><kbd>MOUSE</kbd> LOOK</span>
           <span><kbd>LMB</kbd> MINE</span>
           <span><kbd>RMB</kbd> PLANT</span>
           <span><kbd>WHEEL</kbd> SEED</span>
           <span><kbd>SPACE</kbd> JUMP</span>
+        </div>
+        <div class="control-strip touch-only">
+          <span><b>STICK</b> MOVE</span>
+          <span><b>DRAG</b> LOOK</span>
+          <span><b>MINE</b> HOLD</span>
+          <span><b>PLANT</b> TAP</span>
+          <span><b>JUMP</b> TAP</span>
         </div>
         <div class="footer-note">MINE THE WORLD · GROW WHAT REMAINS</div>
       </footer>
@@ -219,6 +241,8 @@
             <p>At 0% the shard is lost. The rim collapses on a timer and decay accelerates. Plant early. Plant often.</p>
           </div>
         </div>
+
+        <p class="manual-mobile-note touch-only">On a phone or tablet: drag anywhere to look. Use the left stick to move, and the buttons to jump, hold to mine, and tap to plant.</p>
 
         <div class="manual-grid">
           <article class="manual-card">

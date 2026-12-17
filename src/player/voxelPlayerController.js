@@ -56,6 +56,8 @@ export class VoxelPlayerController {
     this.currentFov = 72;
     this.sprinting = false;
     this.speed = 0;
+    this.touchForward = 0;
+    this.touchStrafe = 0;
     this.forward = new THREE.Vector3();
     this.right = new THREE.Vector3();
     this.tempDirection = new THREE.Vector3();
@@ -90,6 +92,8 @@ export class VoxelPlayerController {
     if (!enabled) {
       this.keys.clear();
       this.jumpBuffer = 0;
+      this.touchForward = 0;
+      this.touchStrafe = 0;
     }
   }
 
@@ -104,6 +108,8 @@ export class VoxelPlayerController {
     this.landingDip = 0;
     this.walkPhase = 0;
     this.stepDistance = 0;
+    this.touchForward = 0;
+    this.touchStrafe = 0;
     this.syncCamera(0, true);
   }
 
@@ -113,6 +119,16 @@ export class VoxelPlayerController {
     const dy = THREE.MathUtils.clamp(deltaY, -180, 180);
     this.yaw -= dx * MOUSE_SENSITIVITY;
     this.pitch = THREE.MathUtils.clamp(this.pitch - dy * MOUSE_SENSITIVITY, -1.46, 1.46);
+  }
+
+  setTouchMove(strafe, forward) {
+    this.touchStrafe = THREE.MathUtils.clamp(Number(strafe) || 0, -1, 1);
+    this.touchForward = THREE.MathUtils.clamp(Number(forward) || 0, -1, 1);
+  }
+
+  requestJump() {
+    if (!this.enabled) return;
+    this.jumpBuffer = 0.14;
   }
 
   isBodyBlocked(x, y, z) {
@@ -155,12 +171,14 @@ export class VoxelPlayerController {
       return;
     }
 
-    const forwardInput =
+    const keyForward =
       (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
       (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    const strafeInput =
+    const keyStrafe =
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const forwardInput = THREE.MathUtils.clamp(keyForward + this.touchForward, -1, 1);
+    const strafeInput = THREE.MathUtils.clamp(keyStrafe + this.touchStrafe, -1, 1);
     this.sprinting =
       (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && forwardInput > 0;
 

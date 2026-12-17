@@ -36,6 +36,23 @@ let pointerWasLocked = false;
 let loopStarted = false;
 let lastFrameTime = performance.now();
 
+const forceTouchControls = new URLSearchParams(window.location.search).get('touch') === '1';
+const isTouchDevice =
+  forceTouchControls ||
+  window.matchMedia('(pointer: coarse)').matches ||
+  (!window.matchMedia('(any-pointer: fine)').matches && navigator.maxTouchPoints > 0);
+if (isTouchDevice) document.body.classList.add('touch-device');
+
+let joystickEl = null;
+let joystickKnobEl = null;
+let joystickPointerId = null;
+let joystickCenter = { x: 0, y: 0 };
+let lookPointerId = null;
+let lookLastX = 0;
+let lookLastY = 0;
+let touchMining = false;
+const JOY_RADIUS = 44;
+
 const hud = new HudRenderer({
   onSelectSeed: (seedId) => session?.selectSeed(seedId),
   onPause: () => pauseGame(),
@@ -164,6 +181,7 @@ function startGame() {
 
 function pauseGame() {
   if (gameState !== 'playing' || !session) return;
+  resetTouchInput();
   gameState = 'paused';
   session.pause();
   screens.showPause(session.getPauseStats());
@@ -249,6 +267,7 @@ function quitToTitle() {
 }
 
 function handleRunEnded(summary) {
+  resetTouchInput();
   gameState = 'gameover';
   screens.showLockHint(false);
   screens.showGameOver(summary);
@@ -270,7 +289,24 @@ function toggleSound() {
   }
 }
 
+function resetTouchInput() {
+  joystickPointerId = null;
+  lookPointerId = null;
+  joystickEl?.classList.remove('is-active');
+  if (joystickKnobEl) joystickKnobEl.style.transform = 'translate(0px, 0px)';
+  if (touchMining) {
+    touchMining = false;
+    document.getElementById('touch-mine')?.classList.remove('is-active');
+    session?.endMining();
+  }
+  session?.player?.setTouchMove?.(0, 0);
+}
+
 function requestPointerLock() {
+  if (isTouchDevice) {
+    screens.showLockHint(false);
+    return;
+  }
   if (!canvas.requestPointerLock) return;
   if (document.pointerLockElement === canvas) return;
   try {
@@ -286,6 +322,10 @@ function requestPointerLock() {
 }
 
 function syncLockHint() {
+  if (isTouchDevice) {
+    screens.showLockHint(false);
+    return;
+  }
   screens.showLockHint(gameState === 'playing' && document.pointerLockElement !== canvas);
 }
 
@@ -334,6 +374,7 @@ function handleKeyDown(event) {
 }
 
 function handleMouseDown(event) {
+  if (isTouchDevice) return;
   if (gameState !== 'playing' || !session) return;
   if (event.target instanceof Element && event.target.closest('button, a, input, .lock-hint')) return;
   if (document.pointerLockElement !== canvas) {
@@ -351,6 +392,143 @@ function handleMouseDown(event) {
 
 function handleMouseUp(event) {
   if (event.button === 0) session?.endMining();
+}
+
+function bindTouchControls() {
+  if (!isTouchDevice) return;
+  joystickEl = document.getElementById('touch-joystick');
+  joystickKnobEl = document.getElementById('touch-joystick-knob');
+  const mineButton = document.getElementById('touch-mine');
+  const plantButton = document.getElementById('touch-plant');
+  const jumpButton = document.getElementById('touch-jump');
+  const pauseButton = document.getElementById('touch-pause');
+
+  const moveJoystick = (event) => {
+    if (!joystickEl) return;
+    const dx = event.clientX - joystickCenter.x;
+    const dy = event.clientY - joystickCenter.y;
+    const distance = Math.hypot(dx, dy);
+    const scale = distance > JOY_RADIUS ? JOY_RADIUS / distance : 1;
+    const x = dx * scale;
+    const y = dy * scale;
+    if (joystickKnobEl) joystickKnobEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    session?.player?.setTouchMove(x / JOY_RADIUS, -y / JOY_RADIUS);
+  };
+
+  joystickEl?.addEventListener('pointerdown', (event) => {
+    if ((event.pointerType === 'mouse' && !forceTouchControls) || gameState !== 'playing') return;
+    event.preventDefault();
+    event.stopPropagation();
+    audio.unlock();
+    joystickPointerId = event.pointerId;
+    try {
+      joystickEl.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore capture failures; movement still works while the pointer stays on the pad.
+    }
+    const rect = joystickEl.getBoundingClientRect();
+    joystickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    joystickEl.classList.add('is-active');
+    moveJoystick(event);
+  });
+
+  joystickEl?.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== joystickPointerId) return;
+    event.preventDefault();
+    moveJoystick(event);
+  });
+
+  const endJoystick = (event) => {
+    if (joystickPointerId === null) return;
+    if (event && event.pointerId !== undefined && event.pointerId !== joystickPointerId) return;
+    joystickPointerId = null;
+    joystickEl?.classList.remove('is-active');
+    if (joystickKnobEl) joystickKnobEl.style.transform = 'translate(0px, 0px)';
+    session?.player?.setTouchMove(0, 0);
+  };
+  joystickEl?.addEventListener('pointerup', endJoystick);
+  joystickEl?.addEventListener('pointercancel', endJoystick);
+  joystickEl?.addEventListener('lostpointercapture', endJoystick);
+
+  jumpButton?.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    audio.unlock();
+    if (gameState === 'playing') session?.player?.requestJump();
+  });
+
+  mineButton?.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    audio.unlock();
+    if (gameState !== 'playing') return;
+    touchMining = true;
+    mineButton.classList.add('is-active');
+    try {
+      mineButton.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore capture failures.
+    }
+    session?.beginMining();
+  });
+
+  const endMiningTouch = (event) => {
+    if (event) event.preventDefault();
+    if (!touchMining) return;
+    touchMining = false;
+    mineButton?.classList.remove('is-active');
+    session?.endMining();
+  };
+  mineButton?.addEventListener('pointerup', endMiningTouch);
+  mineButton?.addEventListener('pointercancel', endMiningTouch);
+  mineButton?.addEventListener('lostpointercapture', endMiningTouch);
+
+  plantButton?.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    audio.unlock();
+    if (gameState !== 'playing') return;
+    plantButton.classList.add('is-active');
+    window.setTimeout(() => plantButton.classList.remove('is-active'), 140);
+    session?.plantSelectedSeed();
+  });
+
+  pauseButton?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    pauseGame();
+  });
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if ((event.pointerType === 'mouse' && !forceTouchControls) || gameState !== 'playing') return;
+    lookPointerId = event.pointerId;
+    lookLastX = event.clientX;
+    lookLastY = event.clientY;
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore capture failures.
+    }
+    event.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== lookPointerId || gameState !== 'playing') return;
+    const dx = event.clientX - lookLastX;
+    const dy = event.clientY - lookLastY;
+    lookLastX = event.clientX;
+    lookLastY = event.clientY;
+    session?.player?.look(dx * 2.2, dy * 2.2);
+    event.preventDefault();
+  });
+
+  const endLook = (event) => {
+    if (event.pointerId !== lookPointerId) return;
+    lookPointerId = null;
+  };
+  canvas.addEventListener('pointerup', endLook);
+  canvas.addEventListener('pointercancel', endLook);
+  canvas.addEventListener('lostpointercapture', endLook);
 }
 
 function bindInput() {
@@ -375,6 +553,7 @@ function bindInput() {
     if (gameState === 'playing' || gameState === 'paused') event.preventDefault();
   });
   document.addEventListener('pointerlockchange', () => {
+    if (isTouchDevice) return;
     const locked = document.pointerLockElement === canvas;
     if (!locked && gameState === 'playing' && pointerWasLocked) {
       pauseGame();
@@ -383,7 +562,7 @@ function bindInput() {
     screens.showLockHint(gameState === 'playing' && !locked);
   });
   document.addEventListener('pointerlockerror', () => {
-    if (gameState === 'playing') screens.showLockHint(true);
+    if (!isTouchDevice && gameState === 'playing') screens.showLockHint(true);
   });
   document.addEventListener('pointerdown', () => {
     audio.unlock();
@@ -397,6 +576,7 @@ function bindInput() {
   window.addEventListener('resize', () => {
     particles.setPixelRatio(window.devicePixelRatio || 1);
   });
+  bindTouchControls();
 }
 
 async function bootGame() {
